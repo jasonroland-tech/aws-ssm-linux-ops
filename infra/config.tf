@@ -40,8 +40,8 @@ resource "aws_ssm_document" "apply_baseline" {
           timeoutSeconds: "900"
           runCommand:
             - set -euo pipefail
-            - command -v ansible-playbook >/dev/null || (dnf install -y -q python3-pip && python3 -m pip install -q ansible-core)
             - export PATH=$PATH:/usr/local/bin
+            - command -v ansible-playbook >/dev/null || (dnf install -y -q python3-pip && python3 -m pip install -q ansible-core)
             - aws s3 cp "{{ PlaybookS3Uri }}" /tmp/lakeview-site.yml --only-show-errors
             - ansible-playbook -i localhost, -c local /tmp/lakeview-site.yml
   DOC
