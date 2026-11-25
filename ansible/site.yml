@@ -1,0 +1,67 @@
+# Lakeview Linux baseline. Applied every 30 minutes by SSM State Manager, so manual changes drift back.
+# Only ansible.builtin modules, so it runs with plain ansible-core.
+- name: Lakeview Linux baseline
+  hosts: localhost
+  connection: local
+  become: true
+
+  vars:
+    banner: |
+      Lakeview Health. Authorized use only. All activity is recorded.
+
+  tasks:
+    - name: Time sync and audit logging are installed
+      ansible.builtin.dnf:
+        name: [chrony, audit]
+        state: present
+
+    - name: Time sync and audit logging are running
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop: [chronyd, auditd]
+
+    - name: SSH is off (access is Session Manager only)
+      ansible.builtin.service:
+        name: sshd
+        state: stopped
+        enabled: false
+
+    - name: Login banner
+      ansible.builtin.copy:
+        dest: "{{ item }}"
+        content: "{{ banner }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [/etc/issue, /etc/motd]
+
+    - name: Kernel network hardening settings
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-lakeview.conf
+        content: |
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.all.send_redirects = 0
+          net.ipv4.conf.all.log_martians = 1
+          net.ipv4.tcp_syncookies = 1
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload sysctl
+
+    - name: Ops group for the reporting app
+      ansible.builtin.group:
+        name: lakeview-ops
+        state: present
+
+    - name: Baseline version marker
+      ansible.builtin.copy:
+        dest: /etc/lakeview-baseline
+        content: "baseline=v1\n"
+        mode: "0644"
+
+  handlers:
+    - name: Reload sysctl
+      ansible.builtin.command: sysctl --system
+      changed_when: true

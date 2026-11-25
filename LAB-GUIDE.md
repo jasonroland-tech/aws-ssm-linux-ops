@@ -1,0 +1,83 @@
+# Lab guide: Linux fleet operations with Systems Manager (no SSH)
+
+**Scenario:** Lakeview's reporting app runs on three Linux servers. Admins SSH in with a shared key, patching happens "when someone remembers," and every server is configured a little differently. You replace all of that: no SSH key and no open port, every session recorded, security patches on a schedule one server at a time, and a configuration baseline that puts back anything changed by hand.
+
+**Three labs, 40 minutes each. Cost:** three t3.micro servers, about $0.03 an hour. Destroy at the end of each session.
+
+📸 = screenshot for the README. Redact account IDs and instance IDs if you like.
+
+## Before you start
+
+- [ ] [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) done; state bucket from [aws-app-platform](https://github.com/jasonroland-tech/aws-app-platform) Lab 1 exists.
+- [ ] `aws sso login --profile lakeview-dev && export AWS_PROFILE=lakeview-dev`
+- [ ] **Session Manager plugin** for the AWS CLI: `brew install --cask session-manager-plugin`, then check `session-manager-plugin --version`.
+- [ ] **Don't** open Session Manager > Preferences in the console before Lab 1; Terraform creates that settings document. (If it already exists, run `terraform import aws_ssm_document.session_prefs SSM-SessionManagerRunShell` before applying.)
+
+## Lab 1: Servers with no way in (40 min)
+
+**1. Build the fleet.**
+```bash
+cd infra
+terraform init -backend-config="bucket=lakeview-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform apply
+```
+**2. Check they're managed.** Systems Manager > **Fleet Manager**: three nodes, status Online (give them 2 to 3 minutes). 📸
+
+**3. Connect without SSH.**
+```bash
+eval "$(terraform output -raw start_session)"
+whoami; cat /etc/os-release | head -2; exit
+```
+You're on the server. There's no key file, and the security group has **zero inbound rules**. 📸 the security group's empty Inbound tab.
+
+**4. Prove port 22 is closed.** EC2 console > copy a server's public IP:
+```bash
+nc -vz -w 5 <public-ip> 22     # times out
+```
+
+**5. Find the recording.** CloudWatch > Log groups > `/lakeview/ssm-sessions`: every command you typed. CloudTrail > Event history > **StartSession** shows who connected, from where, to which server. 📸 both.
+*Why it matters:* with SSH, a shared key means you can't tell who did what. Here every session ties back to a person's Okta identity.
+
+## Lab 2: Patching on a schedule (40 min)
+
+**6. See what's missing.** State Manager > association `lakeview-daily-patch-scan` > **Apply association now**. After a few minutes, Patch Manager > **Compliance reporting** shows each server compliant or missing patches. 📸
+*How the pieces fit:* the **baseline** decides which patches are approved (security, critical and important, 7 days after release). The **patch group** tag connects servers to that baseline. The daily **scan** reports and never changes anything.
+
+**7. Read the maintenance window.** Maintenance Windows > `lakeview-weekly-patching`: Sundays 3 AM Central, max concurrency **1**, max errors **1**.
+*Why:* one server at a time means the app keeps running while each one reboots, and the first failure stops the rollout before it hits the whole fleet.
+
+**8. Patch now, the safe way.** Run Command > Run command > `AWS-RunPatchBaseline` > Operation **Install**, Reboot option **RebootIfNeeded** > Targets: specify instance tags `PatchGroup = lakeview-linux` > Rate control: concurrency **1**, error threshold **1** > Output: write to CloudWatch if you like > Run.
+Watch the servers go one by one. Rerun the scan: all compliant. 📸 the compliance page after.
+
+## Lab 3: Configuration that fixes itself (40 min)
+
+**9. Read the baseline.** [`ansible/site.yml`](ansible/site.yml) makes sure that:
+- time sync and audit logging run,
+- **SSH is off**,
+- a login banner is set,
+- kernel network hardening is in place,
+- an ops group exists.
+
+Terraform uploaded it to S3. State Manager association `lakeview-linux-baseline` runs it every 30 minutes on every server tagged `Role = reporting`.
+
+**10. Apply it now.** State Manager > `lakeview-linux-baseline` > **Apply association now**. Execution history > a server > output shows the Ansible play recap. 📸 the recap (`changed=` on the first run).
+
+**11. Cause drift.** Start a session on server 1 and break two things:
+```bash
+sudo systemctl start sshd
+echo "temporary change" | sudo tee /etc/issue
+exit
+```
+**12. Watch it come back.** Apply the association again (or wait for the 30 minute run). Start a session: `systemctl is-active sshd` says **inactive**, and `/etc/issue` has the banner again. 📸
+*Why it matters:* this is configuration management. The servers converge to the approved state on their own; a quick manual fix during an incident can't quietly become permanent.
+
+**13. Run one command across the fleet.** Run Command > `AWS-RunShellScript` > command `cat /etc/lakeview-baseline; uptime` > target tag `Role = reporting` > Run. One command, three results, all logged.
+
+**14. Clean up.** `terraform destroy`, then commit and push.
+
+## Interview talking points
+
+- **"How do you give admins server access?"** Session Manager through their SSO identity. No keys, no bastion, no open ports, sessions recorded.
+- **"How do you patch?"** Baseline with an approval delay, daily compliance scans, a weekly maintenance window, rolling one at a time with an error threshold.
+- **"Ansible or Systems Manager?"** Both. Ansible defines the desired state; State Manager applies it on a schedule with no inbound SSH (which a classic Ansible push would need).
+- **Production changes:** private subnets with VPC endpoints for Systems Manager, session logs encrypted with KMS, patch reports into Security Hub.
