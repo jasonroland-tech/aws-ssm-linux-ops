@@ -62,3 +62,39 @@ resource "aws_ssm_association" "baseline" {
 
   depends_on = [aws_s3_object.playbook]
 }
+
+# ---------- Windows desired state: IIS installed, a health page, and baseline settings ----------
+resource "aws_ssm_document" "windows_baseline" {
+  name            = "Lakeview-ApplyWindowsBaseline"
+  document_type   = "Command"
+  document_format = "YAML"
+  content         = <<-DOC
+    schemaVersion: "2.2"
+    description: Lakeview Windows web baseline (idempotent PowerShell; safe to run every 30 minutes).
+    mainSteps:
+      - action: aws:runPowerShellScript
+        name: applyBaseline
+        inputs:
+          timeoutSeconds: "1200"
+          runCommand:
+            - $ErrorActionPreference = 'Stop'
+            - if (-not (Get-WindowsFeature Web-Server).Installed) { Install-WindowsFeature Web-Server -IncludeManagementTools | Out-Null; 'Installed IIS' }
+            - Set-Content -Path C:\inetpub\wwwroot\health.html -Value 'ok' -Encoding ascii
+            - Set-Content -Path C:\inetpub\wwwroot\index.html -Value '<h1>Lakeview Reporting</h1><p>Served by IIS on Windows Server 2022, managed by Systems Manager.</p>' -Encoding ascii
+            - Set-Service -Name W3SVC -StartupType Automatic; Start-Service W3SVC
+            - Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+            - "Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1  # RDP off: access is Session Manager"
+            - Set-Content -Path C:\ProgramData\lakeview-baseline.txt -Value 'baseline=v1'
+            - Get-Service W3SVC | Select-Object Name, Status, StartType | Format-Table | Out-String
+  DOC
+}
+
+resource "aws_ssm_association" "windows_baseline" {
+  name                = aws_ssm_document.windows_baseline.name
+  association_name    = "lakeview-windows-baseline"
+  schedule_expression = "rate(30 minutes)"
+  targets {
+    key    = "tag:Role"
+    values = ["reporting-web"]
+  }
+}

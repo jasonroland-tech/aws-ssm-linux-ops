@@ -23,3 +23,13 @@ variable "maintenance_window_schedule" {
   type        = string
   default     = "cron(0 3 ? * SUN *)"
 }
+
+variable "windows_instance_type" {
+  type    = string
+  default = "t3.medium"
+}
+
+variable "windows_patch_group" {
+  type    = string
+  default = "lakeview-windows"
+}

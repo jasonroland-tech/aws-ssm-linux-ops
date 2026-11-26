@@ -40,12 +40,13 @@ resource "aws_iam_instance_profile" "server" {
 }
 
 resource "aws_instance" "reporting" {
-  count                  = var.server_count
-  ami                    = data.aws_ssm_parameter.al2023.value
-  instance_type          = var.instance_type
-  subnet_id              = aws_subnet.ops.id
-  vpc_security_group_ids = [aws_security_group.servers.id]
-  iam_instance_profile   = aws_iam_instance_profile.server.name
+  count                       = var.server_count
+  ami                         = data.aws_ssm_parameter.al2023.value
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.private.id
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.servers.id]
+  iam_instance_profile        = aws_iam_instance_profile.server.name
   # No key_name: there is no SSH key for this fleet. Access is Session Manager only.
 
   metadata_options {
@@ -67,5 +68,41 @@ resource "aws_instance" "reporting" {
 
   lifecycle {
     ignore_changes = [ami] # new AMIs come through patching, not by replacing servers
+  }
+}
+
+# ---------- A Windows Server running IIS (the reporting web front end) ----------
+data "aws_ssm_parameter" "windows2022" {
+  name = "/aws/service/ami-windows-latest/Windows_Server-2022-English-Full-Base"
+}
+
+resource "aws_instance" "windows_web" {
+  ami                         = data.aws_ssm_parameter.windows2022.value
+  instance_type               = var.windows_instance_type
+  subnet_id                   = aws_subnet.private.id
+  associate_public_ip_address = false
+  vpc_security_group_ids      = [aws_security_group.servers.id]
+  iam_instance_profile        = aws_iam_instance_profile.server.name
+  # No key pair: no RDP password to manage. Access is Session Manager (PowerShell or port forwarding).
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 40
+    encrypted   = true
+  }
+
+  tags = {
+    Name       = "lakeview-web-win-1"
+    Role       = "reporting-web"
+    PatchGroup = var.windows_patch_group
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 }

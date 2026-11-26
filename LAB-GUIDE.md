@@ -1,8 +1,8 @@
 # Lab guide: Linux fleet operations with Systems Manager (no SSH)
 
-**Scenario:** Lakeview's reporting app runs on three Linux servers. Admins SSH in with a shared key, patching happens "when someone remembers," and every server is configured a little differently. You replace all of that: no SSH key and no open port, every session recorded, security patches on a schedule one server at a time, and a configuration baseline that puts back anything changed by hand.
+**Scenario:** Lakeview's reporting app runs on three Linux servers and a Windows Server running IIS. Admins SSH in with a shared key, patching happens "when someone remembers," and every server is configured a little differently. You replace all of that: no SSH key and no open port, every session recorded, security patches on a schedule one server at a time, and a configuration baseline that puts back anything changed by hand.
 
-**Three labs, 40 minutes each. Cost:** three t3.micro servers, about $0.03 an hour. Destroy at the end of each session.
+**Four labs, 40 minutes each. Cost:** about $0.15 an hour (three Linux servers, one Windows Server, a NAT gateway, and private VPC endpoints). Destroy at the end of each session.
 
 📸 = screenshot for the README. Redact account IDs and instance IDs if you like.
 
@@ -30,10 +30,8 @@ whoami; cat /etc/os-release | head -2; exit
 ```
 You're on the server. There's no key file, and the security group has **zero inbound rules**. 📸 the security group's empty Inbound tab.
 
-**4. Prove port 22 is closed.** EC2 console > copy a server's public IP:
-```bash
-nc -vz -w 5 <public-ip> 22     # times out
-```
+**4. Prove there's no way in.** EC2 console: the servers have **no public IP at all**. They sit in a private subnet, and Session Manager traffic never touches the internet: it goes through **VPC endpoints** (VPC > Endpoints: `ssm`, `ssmmessages`, `ec2messages`, `logs`, plus an S3 gateway endpoint). 📸 the endpoints list.
+*Why this is the production pattern:* even if a security group were misconfigured, there's no internet path to these servers.
 
 **5. Find the recording.** CloudWatch > Log groups > `/lakeview/ssm-sessions`: every command you typed. CloudTrail > Event history > **StartSession** shows who connected, from where, to which server. 📸 both.
 *Why it matters:* with SSH, a shared key means you can't tell who did what. Here every session ties back to a person's Okta identity.
@@ -73,11 +71,36 @@ exit
 
 **13. Run one command across the fleet.** Run Command > `AWS-RunShellScript` > command `cat /etc/lakeview-baseline; uptime` > target tag `Role = reporting` > Run. One command, three results, all logged.
 
-**14. Clean up.** `terraform destroy`, then commit and push.
+## Lab 4: Windows Server and IIS, the same way (40 min)
+
+Most companies run a mixed fleet. The Windows server (`lakeview-web-win-1`) gets the same treatment: no RDP, no public IP, patched on schedule, configuration enforced.
+
+**14. PowerShell without RDP.**
+```bash
+aws ssm start-session --target $(terraform -chdir=infra output -raw windows_instance_id)
+```
+You land in a **PowerShell** prompt on a private Windows server. Try `Get-Service W3SVC`, `Get-WindowsFeature Web-Server`, `Get-HotFix | Sort-Object InstalledOn -Desc | Select -First 5`. Type `exit` to leave. 📸
+**15. See the IIS site through a tunnel.**
+```bash
+eval "$(terraform -chdir=infra output -raw view_iis_locally)"
+```
+Open http://localhost:8081: the Lakeview Reporting page, served by IIS on a server with no public IP and no open inbound port. 📸
+*How:* Session Manager port forwarding, the same way admins reach internal web consoles without a VPN.
+
+**16. Windows desired state.** State Manager runs [`Lakeview-ApplyWindowsBaseline`](infra/config.tf) every 30 minutes: IIS installed and running, health page in place, firewall on, **RDP disabled**. Break it from your PowerShell session:
+```powershell
+Stop-Service W3SVC; Set-Service W3SVC -StartupType Disabled
+```
+Apply the association (`lakeview-windows-baseline` > Apply association now) and IIS is back and set to Automatic. 📸 the execution output.
+
+**17. Windows patching.** Patch Manager > Compliance: the Windows server reports against `lakeview-windows-2022` (critical and security updates, 7 day delay). The same Sunday maintenance window patches Linux first, then Windows, one server at a time. Run `AWS-RunPatchBaseline` with **Install** on the Windows server now and watch it reboot and come back compliant. 📸
+
+**18. Clean up.** `terraform destroy`, then commit and push.
 
 ## Interview talking points
 
 - **"How do you give admins server access?"** Session Manager through their SSO identity. No keys, no bastion, no open ports, sessions recorded.
 - **"How do you patch?"** Baseline with an approval delay, daily compliance scans, a weekly maintenance window, rolling one at a time with an error threshold.
 - **"Ansible or Systems Manager?"** Both. Ansible defines the desired state; State Manager applies it on a schedule with no inbound SSH (which a classic Ansible push would need).
-- **Production changes:** private subnets with VPC endpoints for Systems Manager, session logs encrypted with KMS, patch reports into Security Hub.
+- **"Do you have Windows experience on AWS?"** PowerShell through Session Manager, IIS enforced by State Manager, a Windows patch baseline in the same maintenance window, RDP disabled.
+- **Production changes still to make:** session logs encrypted with KMS, patch compliance reported into Security Hub, and an Active Directory join for Windows if the company uses it.
