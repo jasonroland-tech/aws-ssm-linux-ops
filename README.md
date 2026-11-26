@@ -1,4 +1,4 @@
-# Linux Fleet Operations with AWS Systems Manager
+# Fleet Operations (Linux and Windows) with AWS Systems Manager
 
 > **Loom walkthrough:** _link coming soon_
 
@@ -20,7 +20,7 @@ Lakeview's mixed fleet (three Amazon Linux servers and a Windows Server running 
 
 | Test | Expected | Result |
 | --- | --- | --- |
-| Managed fleet | 3 nodes online in Fleet Manager | _pending_ |
+| Managed fleet | 4 nodes online in Fleet Manager | _pending_ |
 | No way in | Session works; servers have no public IP; traffic over VPC endpoints | _pending_ |
 | Windows | PowerShell session, IIS through a tunnel, stopped IIS restored by State Manager | _pending_ |
 | Session audit | Commands in CloudWatch, StartSession in CloudTrail | _pending_ |

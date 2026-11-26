@@ -1,4 +1,4 @@
-# Lab guide: Linux fleet operations with Systems Manager (no SSH)
+# Lab guide: fleet operations with Systems Manager (Linux and Windows, no SSH or RDP)
 
 **Scenario:** Lakeview's reporting app runs on three Linux servers and a Windows Server running IIS. Admins SSH in with a shared key, patching happens "when someone remembers," and every server is configured a little differently. You replace all of that: no SSH key and no open port, every session recorded, security patches on a schedule one server at a time, and a configuration baseline that puts back anything changed by hand.
 
@@ -21,7 +21,7 @@ cd infra
 terraform init -backend-config="bucket=lakeview-tfstate-$(aws sts get-caller-identity --query Account --output text)"
 terraform apply
 ```
-**2. Check they're managed.** Systems Manager > **Fleet Manager**: three nodes, status Online (give them 2 to 3 minutes). 📸
+**2. Check they're managed.** Systems Manager > **Fleet Manager**: four nodes (three Linux, one Windows), status Online (give them 2 to 3 minutes). 📸
 
 **3. Connect without SSH.**
 ```bash
