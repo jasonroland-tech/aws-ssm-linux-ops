@@ -2,6 +2,8 @@
 
 > **Loom walkthrough:** _link coming soon_
 
+**AWS Lab 5 of the Lakeview Health cloud engineering series.**
+
 Lakeview's mixed fleet (three Amazon Linux servers and a Windows Server running IIS), run the way a modern ops team runs them: private subnets with VPC endpoints, no SSH or RDP, no public IPs, every admin session recorded, security patches on a schedule one server at a time, and an Ansible baseline that State Manager reapplies every 30 minutes so manual changes drift back.
 
 ## What this proves
@@ -30,9 +32,26 @@ Lakeview's mixed fleet (three Amazon Linux servers and a Windows Server running 
 ## Engineering standards
 
 - **Every push:** format and validate checks, tests, and a Trivy scan for misconfigurations and committed secrets, published to the repo's Security tab.
-- **Dependabot** opens weekly pull requests to keep GitHub Actions, Terraform providers, packages and base images current.
+- **Dependabot** opens grouped monthly pull requests to keep GitHub Actions, Terraform providers, packages and base images current.
 - **Changes go through pull requests** with a template (what and why, testing, risk and rollback, security impact) and a CODEOWNERS review.
 
 ## Run it
 
 See [LAB-GUIDE.md](LAB-GUIDE.md).
+
+---
+
+## Lakeview Health cloud engineering series
+
+| # | Project | Focus |
+| --- | --- | --- |
+| 1 | [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) | Organizations, SCPs, org CloudTrail, Okta sign in |
+| 2 | [aws-app-platform](https://github.com/jasonroland-tech/aws-app-platform) | VPC, ECS Fargate, ALB with WAF, Multi AZ RDS |
+| 3 | [aws-cicd-oidc](https://github.com/jasonroland-tech/aws-cicd-oidc) | GitHub Actions to ECS with OIDC, no stored keys |
+| 4 | [docker-kubernetes-lab](https://github.com/jasonroland-tech/docker-kubernetes-lab) | Docker, Kubernetes, Helm, then EKS |
+| 5 | **aws-ssm-linux-ops** (this repo) | Linux and Windows fleet ops with Systems Manager |
+| 6 | [aws-observability-dr](https://github.com/jasonroland-tech/aws-observability-dr) | Alarms, dashboards, backups and restore testing |
+| 7 | [aws-security-automation](https://github.com/jasonroland-tech/aws-security-automation) | GuardDuty, Security Hub, Config, auto remediation |
+| 8 | [aws-cloud-migration](https://github.com/jasonroland-tech/aws-cloud-migration) | Rehost an Azure VM with Application Migration Service |
+
+Identity and access management labs: see the [identity lab series](https://github.com/jasonroland-tech/active-directory-lab#lakeview-health-identity-lab-series).

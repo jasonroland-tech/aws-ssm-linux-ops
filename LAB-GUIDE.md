@@ -8,12 +8,12 @@
 
 ## Before you start
 
-- [ ] [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) done; state bucket from [aws-app-platform](https://github.com/jasonroland-tech/aws-app-platform) Lab 1 exists.
+- [ ] [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) done; state bucket from [aws-app-platform](https://github.com/jasonroland-tech/aws-app-platform) Part 1 exists.
 - [ ] `aws sso login --profile lakeview-dev && export AWS_PROFILE=lakeview-dev`
 - [ ] **Session Manager plugin** for the AWS CLI: `brew install --cask session-manager-plugin`, then check `session-manager-plugin --version`.
-- [ ] **Don't** open Session Manager > Preferences in the console before Lab 1; Terraform creates that settings document. (If it already exists, run `terraform import aws_ssm_document.session_prefs SSM-SessionManagerRunShell` before applying.)
+- [ ] **Don't** open Session Manager > Preferences in the console before Part 1; Terraform creates that settings document. (If it already exists, run `terraform import aws_ssm_document.session_prefs SSM-SessionManagerRunShell` before applying.)
 
-## Lab 1: Servers with no way in (40 min)
+## Part 1: Servers with no way in (40 min)
 
 **1. Build the fleet.**
 ```bash
@@ -36,7 +36,7 @@ You're on the server. There's no key file, and the security group has **zero inb
 **5. Find the recording.** CloudWatch > Log groups > `/lakeview/ssm-sessions`: every command you typed. CloudTrail > Event history > **StartSession** shows who connected, from where, to which server. 📸 both.
 *Why it matters:* with SSH, a shared key means you can't tell who did what. Here every session ties back to a person's Okta identity.
 
-## Lab 2: Patching on a schedule (40 min)
+## Part 2: Patching on a schedule (40 min)
 
 **6. See what's missing.** State Manager > association `lakeview-daily-patch-scan` > **Apply association now**. After a few minutes, Patch Manager > **Compliance reporting** shows each server compliant or missing patches. 📸
 *How the pieces fit:* the **baseline** decides which patches are approved (security, critical and important, 7 days after release). The **patch group** tag connects servers to that baseline. The daily **scan** reports and never changes anything.
@@ -47,7 +47,7 @@ You're on the server. There's no key file, and the security group has **zero inb
 **8. Patch now, the safe way.** Run Command > Run command > `AWS-RunPatchBaseline` > Operation **Install**, Reboot option **RebootIfNeeded** > Targets: specify instance tags `PatchGroup = lakeview-linux` > Rate control: concurrency **1**, error threshold **1** > Output: write to CloudWatch if you like > Run.
 Watch the servers go one by one. Rerun the scan: all compliant. 📸 the compliance page after.
 
-## Lab 3: Configuration that fixes itself (40 min)
+## Part 3: Configuration that fixes itself (40 min)
 
 **9. Read the baseline.** [`ansible/site.yml`](ansible/site.yml) makes sure that:
 - time sync and audit logging run,
@@ -71,7 +71,7 @@ exit
 
 **13. Run one command across the fleet.** Run Command > `AWS-RunShellScript` > command `cat /etc/lakeview-baseline; uptime` > target tag `Role = reporting` > Run. One command, three results, all logged.
 
-## Lab 4: Windows Server and IIS, the same way (40 min)
+## Part 4: Windows Server and IIS, the same way (40 min)
 
 Most companies run a mixed fleet. The Windows server (`lakeview-web-win-1`) gets the same treatment: no RDP, no public IP, patched on schedule, configuration enforced.
 
