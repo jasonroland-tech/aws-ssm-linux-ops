@@ -2,7 +2,7 @@
 
 **Scenario:** Lakeview's reporting app runs on three Linux servers and a Windows Server running IIS. Admins SSH in with a shared key, patching happens "when someone remembers," and every server is configured a little differently. You replace all of that: no SSH key and no open port, every session recorded, security patches on a schedule one server at a time, and a configuration baseline that puts back anything changed by hand.
 
-**Four labs, 40 minutes each. Cost:** about $0.15 an hour (three Linux servers, one Windows Server, a NAT gateway, and private VPC endpoints). Destroy at the end of each session.
+**Four parts, 40 minutes each. Cost:** about $0.15 an hour (three Linux servers, one Windows Server, a NAT gateway, and private VPC endpoints). Destroy at the end of each session.
 
 📸 = screenshot for the README. Redact account IDs and instance IDs if you like.
 
